@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>에듀 세이프 인증 확인</title>
+<style>
+:root {
+  --bg: #fdfbf7; --paper: #fff; --ink: #24312e; --muted: #7d8a86; --line: #e7e2d8;
+  --primary: #0e7a6a; --primary-deep: #0a5c50; --primary-soft: #e3f2ee;
+  --danger: #d64545; --danger-soft: #fdeeee; --warn: #e08a1f; --warn-soft: #fdf3e3;
+}
+* { box-sizing: border-box; margin: 0; }
+body {
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif;
+  background: var(--bg); color: var(--ink); line-height: 1.7; word-break: keep-all;
+  padding: 40px 20px 80px;
+}
+.wrap { max-width: 620px; margin: 0 auto; }
+h1 { font-size: 1.5rem; letter-spacing: -0.02em; }
+.sub { color: var(--muted); font-size: 0.92rem; margin: 6px 0 24px; }
+.lookup { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
+.lookup input {
+  flex: 1; min-width: 200px; border: 1px solid var(--line); border-radius: 10px;
+  padding: 11px 14px; font-size: 0.95rem; font-family: ui-monospace, Menlo, monospace;
+  background: var(--paper); text-transform: uppercase;
+}
+.lookup button {
+  background: var(--primary); color: #fff; border: none; border-radius: 10px;
+  padding: 11px 20px; font-size: 0.92rem; font-weight: 700; cursor: pointer; font-family: inherit;
+}
+.card {
+  background: var(--paper); border: 1px solid var(--line); border-radius: 14px;
+  padding: 22px 24px; display: none;
+}
+.card.show { display: block; }
+.card h2 { font-size: 1.05rem; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pill { font-size: 0.78rem; font-weight: 700; border-radius: 99px; padding: 3px 12px; }
+.pill.valid { background: var(--primary-soft); color: var(--primary-deep); }
+.pill.expired, .pill.revoked { background: var(--danger-soft); color: var(--danger); }
+.pill.sample { background: var(--warn-soft); color: var(--warn); }
+table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
+td { padding: 6px 0; border-top: 1px solid var(--line); vertical-align: top; }
+td:first-child { color: var(--muted); width: 110px; }
+code { font-family: ui-monospace, Menlo, monospace; font-size: 0.82rem; background: var(--bg); padding: 1px 6px; border-radius: 5px; }
+.warn-note {
+  margin-top: 14px; background: var(--warn-soft); color: var(--ink); border-radius: 8px;
+  padding: 10px 14px; font-size: 0.85rem;
+}
+.err { color: var(--danger); background: var(--danger-soft); border-radius: 10px; padding: 12px 16px; display: none; font-size: 0.9rem; }
+.err.show { display: block; }
+.foot { margin-top: 30px; font-size: 0.8rem; color: var(--muted); }
+.foot a { color: var(--primary-deep); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🛡️ 에듀 세이프 인증 확인</h1>
+  <p class="sub">인증번호로 공개 인증 대장의 기록을 조회합니다. 인증은 심사받은 커밋(지문)에만 적용됩니다.</p>
+
+  <div class="lookup">
+    <input id="cert-id" placeholder="ES-2026-0001" aria-label="인증번호">
+    <button id="go">확인</button>
+  </div>
+
+  <div class="err" id="err"></div>
+
+  <div class="card" id="card">
+    <h2>인증 <span id="r-id"></span> <span class="pill" id="r-status"></span></h2>
+    <table>
+      <tr><td>대상</td><td id="r-app"></td></tr>
+      <tr><td>심사 기준</td><td><code id="r-sha"></code> <span id="r-shakind" style="color:var(--muted); font-size:0.82rem;"></span></td></tr>
+      <tr><td>분류 · 루브릭</td><td id="r-track"></td></tr>
+      <tr><td>판정 · 점수</td><td id="r-verdict"></td></tr>
+      <tr><td>발급 · 유효</td><td id="r-dates"></td></tr>
+      <tr><td>심사자</td><td id="r-reviewer"></td></tr>
+      <tr><td>비고</td><td id="r-note" style="font-size:0.85rem; color:var(--muted);"></td></tr>
+    </table>
+    <div class="warn-note">현재 배포된 앱이 위 커밋(지문)과 다르면 이 인증은 적용되지 않습니다. 코드 변경 시 재심사가 필요합니다.</div>
+  </div>
+
+  <p class="foot">
+    본 대장의 인증은 에듀 세이프 심사 통과 기록이며, 법적 효력을 갖는 공인 인증이 아닙니다.
+    전체 기록은 <a href="https://github.com/cleveranawim-source/edusafe-registry" rel="noopener noreferrer">인증 대장 저장소</a>에서
+    커밋 이력과 함께 확인할 수 있습니다.
+  </p>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const STATUS_LABELS = { valid: '유효', revoked: '취소됨', expired: '만료됨', sample: '견본 — 실제 인증 아님' }
+
+async function lookup(id) {
+  $('err').classList.remove('show')
+  $('card').classList.remove('show')
+  if (!/^ES-\d{4}-\d{4}$/.test(id)) {
+    $('err').textContent = '인증번호 형식이 아니에요. 예: ES-2026-0001'
+    $('err').classList.add('show')
+    return
+  }
+  let rec
+  try {
+    const res = await fetch(`records/${id}.json`, { cache: 'no-store' })
+    if (!res.ok) throw new Error()
+    rec = await res.json()
+  } catch {
+    $('err').textContent = `${id} — 대장에 없는 인증번호입니다. 이 번호를 단 배지는 신뢰할 수 없습니다.`
+    $('err').classList.add('show')
+    return
+  }
+  let status = rec.status
+  if (status === 'valid' && rec.expiresAt && rec.expiresAt < new Date().toISOString().slice(0, 10)) {
+    status = 'expired'
+  }
+  $('r-id').textContent = rec.id
+  $('r-status').textContent = STATUS_LABELS[status] || status
+  $('r-status').className = 'pill ' + status
+  $('r-app').textContent = rec.app?.name + (rec.app?.repoUrl ? ` (${rec.app.repoUrl})` : '')
+  $('r-sha').textContent = (rec.commitSha || '').slice(0, 16)
+  $('r-shakind').textContent = rec.shaKind === 'content-sha256' ? '(폴더 제출 — SHA-256 지문)' : '(git 커밋)'
+  $('r-track').textContent = `${rec.trackLabel || rec.track} · 루브릭 v${rec.rubricVersion}`
+  $('r-verdict').textContent = `${rec.verdict} · 점수 요건 ${rec.score}점` + (rec.round > 1 ? ` · ${rec.round}회차 심사` : '')
+  $('r-dates').textContent = `${rec.issuedAt} ~ ${rec.expiresAt}`
+  $('r-reviewer').textContent = rec.reviewer || '—'
+  $('r-note').textContent = rec.note || ''
+  $('card').classList.add('show')
+  history.replaceState(null, '', '#' + rec.id)
+}
+
+$('go').addEventListener('click', () => lookup($('cert-id').value.trim().toUpperCase()))
+$('cert-id').addEventListener('keydown', (e) => { if (e.key === 'Enter') lookup($('cert-id').value.trim().toUpperCase()) })
+const hash = location.hash.replace('#', '').toUpperCase()
+if (hash) { $('cert-id').value = hash; lookup(hash) }
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "id": "ES-2026-0000",
+  "app": { "name": "견본 앱 (sample)", "repoUrl": null, "source": "sample" },
+  "commitSha": "0000000000000000000000000000000000000000",
+  "shaKind": "git-commit",
+  "rubricVersion": "1.2",
+  "track": "learning_content",
+  "trackLabel": "학습 콘텐츠·활동",
+  "verdict": "합격",
+  "score": 100,
+  "round": 1,
+  "reviewer": "견본",
+  "issuedAt": "2026-08-27",
+  "expiresAt": "2027-08-27",
+  "status": "sample",
+  "note": "검증 페이지 확인용 견본 기록 — 실제 인증이 아닙니다."
+}
